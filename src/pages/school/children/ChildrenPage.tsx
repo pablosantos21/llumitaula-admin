@@ -1,22 +1,28 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useOutletContext, useParams } from 'react-router-dom'
 import { useAuth } from '../../../contexts/AuthContext'
+import type { DashboardOutletContext } from '../../../layouts/DashboardLayout'
 import { ChildService, type Child } from '../../../services/children.service'
 import { ClassService, type Class } from '../../../services/classes.service'
 import { AllergenService, type Allergen } from '../../../services/allergens.service'
+import { FamilyAccessService } from '../../../services/family-access.service'
+import { summarizeChildFamilyAccess, type ChildFamilySummary } from '../../../lib/family-codes'
 import { DataTable } from '../../../components/ui/data-table'
 import { Button } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
-import { Plus, Search, Edit2, Loader2, Trash2, Upload } from 'lucide-react'
+import { Plus, Search, Edit2, Loader2, Trash2, Upload, KeyRound } from 'lucide-react'
 import { EditChildModal } from './components/EditChildModal'
 import { AddChildModal } from './components/AddChildModal'
 import { DeleteChildModal } from './components/DeleteChildModal'
 import { ChildImportModal } from './components/ChildImportModal'
+import { SchoolRegistrationCodeCard } from './components/SchoolRegistrationCodeCard'
+import { ChildFamilyAccessModal } from './components/ChildFamilyAccessModal'
 import { summarizeLunchWeekdays } from './lunch-days'
 
 export default function ChildrenPage() {
     const { schoolId } = useParams<{ schoolId: string }>()
     const { isAdmin } = useAuth()
+    const outletContext = useOutletContext<DashboardOutletContext | null>()
     const canImport = isAdmin && !!schoolId
     const [children, setChildren] = useState<Child[]>([])
     const [searchTerm, setSearchTerm] = useState('')
@@ -24,14 +30,26 @@ export default function ChildrenPage() {
     const [error, setError] = useState<string | null>(null)
     const [loadError, setLoadError] = useState<string | null>(null)
     const [editingChild, setEditingChild] = useState<Child | null>(null)
+    const [familyChild, setFamilyChild] = useState<Child | null>(null)
     const [childToDelete, setChildToDelete] = useState<Child | null>(null)
     const [isAddModalOpen, setIsAddModalOpen] = useState(false)
     const [isImportModalOpen, setIsImportModalOpen] = useState(false)
     const [importSuccess, setImportSuccess] = useState<string | null>(null)
     const [classes, setClasses] = useState<Class[]>([])
     const [allergens, setAllergens] = useState<Allergen[]>([])
+    const [familySummaryByChild, setFamilySummaryByChild] = useState<Map<string, ChildFamilySummary>>(new Map())
     const [isSaving, setIsSaving] = useState(false)
     const [deleteError, setDeleteError] = useState<string | null>(null)
+
+    const refreshFamilySummary = useCallback(async () => {
+        if (!schoolId) return
+        try {
+            const summaries = await FamilyAccessService.getSchoolChildrenFamilySummary(schoolId)
+            setFamilySummaryByChild(new Map(summaries.map(item => [item.child_id, item])))
+        } catch (err) {
+            console.error('Error refreshing family summary:', err)
+        }
+    }, [schoolId])
 
     const reloadSchoolData = useCallback(async () => {
         if (!schoolId) {
@@ -41,14 +59,16 @@ export default function ChildrenPage() {
         }
         try {
             setIsLoading(true)
-            const [childrenData, classesData, allergensData] = await Promise.all([
+            const [childrenData, classesData, allergensData, familySummaries] = await Promise.all([
                 ChildService.getChildrenBySchool(schoolId),
                 ClassService.getClassesBySchool(schoolId),
-                AllergenService.getAll()
+                AllergenService.getAll(),
+                FamilyAccessService.getSchoolChildrenFamilySummary(schoolId),
             ])
             setChildren(childrenData)
             setClasses(classesData)
             setAllergens(allergensData)
+            setFamilySummaryByChild(new Map(familySummaries.map(item => [item.child_id, item])))
             setError(null)
             setLoadError(null)
         } catch (err) {
@@ -196,10 +216,44 @@ export default function ChildrenPage() {
             }
         },
         {
+            header: 'Familias',
+            accessor: (child: Child) => {
+                const summary = familySummaryByChild.get(child.id)
+                const hasLinked = (summary?.linked_parents_count ?? 0) > 0
+                const hasPending = (summary?.pending_invitations_count ?? 0) > 0
+                const tone = hasLinked
+                    ? 'bg-green-100 text-green-800'
+                    : hasPending
+                        ? 'bg-blue-100 text-blue-800'
+                        : 'bg-gray-100 text-gray-500'
+                return (
+                    <button
+                        type="button"
+                        onClick={() => setFamilyChild(child)}
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium transition-opacity hover:opacity-80 ${tone}`}
+                        title="Gestionar códigos y familias vinculadas"
+                    >
+                        {summarizeChildFamilyAccess(summary)}
+                    </button>
+                )
+            }
+        },
+        {
             header: 'Acciones',
             className: 'text-right',
             accessor: (child: Child) => (
                 <div className="flex justify-end gap-2">
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-gray-500 hover:text-primary-600"
+                        title="Acceso familias"
+                        aria-label={`Acceso familias de ${child.first_name} ${child.last_name}`}
+                        onClick={() => setFamilyChild(child)}
+                        disabled={isSaving}
+                    >
+                        <KeyRound className="h-4 w-4" />
+                    </Button>
                     <Button
                         variant="ghost"
                         size="icon"
@@ -285,6 +339,13 @@ export default function ChildrenPage() {
                 </div>
             </div>
 
+            {schoolId && (
+                <SchoolRegistrationCodeCard
+                    schoolId={schoolId}
+                    schoolName={outletContext?.school?.name}
+                />
+            )}
+
             <div className="flex flex-col md:flex-row gap-4">
                 <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -339,6 +400,13 @@ export default function ChildrenPage() {
                     onImported={handleImportSuccess}
                 />
             )}
+
+            <ChildFamilyAccessModal
+                isOpen={!!familyChild}
+                onClose={() => setFamilyChild(null)}
+                child={familyChild}
+                onChanged={() => void refreshFamilySummary()}
+            />
 
         </div>
     )

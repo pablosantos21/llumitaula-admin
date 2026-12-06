@@ -57,6 +57,7 @@ MIGRATIONS=(
   "20261006120000_daily_attendance.sql"
   "20261014120000_save_special_menus.sql"
   "20261125160000_security_hardening_rls_and_integrity.sql"
+  "20261206120000_family_registration_codes.sql"
 )
 
 for name in "${MIGRATIONS[@]}"; do
