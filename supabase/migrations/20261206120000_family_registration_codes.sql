@@ -4,6 +4,9 @@
 
 -- ── 1. Authorization & CSPRNG helpers ────────────────────────────────────────
 
+CREATE SCHEMA IF NOT EXISTS private;
+GRANT USAGE ON SCHEMA private TO authenticated;
+
 CREATE OR REPLACE FUNCTION private.current_user_can_manage_school_codes(p_school_id uuid)
 RETURNS boolean
 LANGUAGE sql
@@ -18,7 +21,12 @@ AS $$
        public.current_user_role() = 'admin'
        OR (
          public.current_user_role() = 'supervisor'
-         AND p_school_id IN (SELECT private.current_user_supervisor_school_ids())
+         AND EXISTS (
+           SELECT 1
+             FROM public.school_supervisor_assignments a
+            WHERE a.school_id = p_school_id
+              AND a.supervisor_id = public.current_user_id()
+         )
        )
      );
 $$;
@@ -166,7 +174,13 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  IF NOT private.child_belongs_to_school(NEW.child_id, NEW.school_id) THEN
+  IF NOT EXISTS (
+    SELECT 1
+      FROM public.children ch
+      JOIN public.classes cl ON cl.id = ch.class_id
+     WHERE ch.id = NEW.child_id
+       AND cl.school_id = NEW.school_id
+  ) THEN
     RAISE EXCEPTION 'Child does not belong to school'
       USING ERRCODE = '23514';
   END IF;
@@ -223,10 +237,19 @@ CREATE POLICY parent_invitations_delete ON public.parent_invitations
 
 -- Allow scoped supervisors as well as admins to delete/revoke active
 -- parent-child links for children belonging to their assigned schools.
+DROP POLICY IF EXISTS parents_children_admin_delete ON public.parents_children;
 DROP POLICY IF EXISTS parents_children_delete ON public.parents_children;
 CREATE POLICY parents_children_delete ON public.parents_children
   FOR DELETE TO authenticated
-  USING (private.current_user_can_manage_child(child_id));
+  USING (
+    EXISTS (
+      SELECT 1
+        FROM public.children ch
+        JOIN public.classes cl ON cl.id = ch.class_id
+       WHERE ch.id = parents_children.child_id
+         AND private.current_user_can_manage_school_codes(cl.school_id)
+    )
+  );
 
 -- ── 4. School code RPCs ──────────────────────────────────────────────────────
 
