@@ -27,3 +27,9 @@ dist-ssr
 # Internal audit / session dumps
 supabase-security-advisor.md
 session-*.md
+
+# Playwright
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
