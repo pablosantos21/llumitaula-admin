@@ -48,24 +48,41 @@ test.describe('Aulas, capacidades y supervisores del colegio', () => {
     const schoolCheckbox = page.getByRole('checkbox', { name: 'Registros de comidas para familias' });
     await expect(schoolCheckbox).toBeChecked();
 
+    const infantilRow = page.locator('tbody tr', { hasText: 'Infantil 3 años' });
+    await expect(infantilRow.getByText('Hereda del colegio · 2/3 activas')).toBeVisible();
+
     // Cambiar capacidad del colegio a deshabilitada
     await schoolCheckbox.click();
     await expect(schoolCheckbox).not.toBeChecked();
+    await expect(infantilRow.getByText('Hereda del colegio · 1/3 activas')).toBeVisible();
 
-    const infantilRow = page.locator('tbody tr', { hasText: 'Infantil 3 años' });
+    // Abrir modal de capacidades desde el botón de acciones
+    await page.getByRole('button', { name: 'Configurar capacidades de Infantil 3 años' }).click();
+    await expect(page.getByRole('heading', { name: 'Capacidades · Infantil 3 años' })).toBeVisible();
+
     const classSelect = page.getByLabel('Registros de comidas para familias en Infantil 3 años');
     await expect(classSelect).toHaveValue('inherit');
-    await expect(infantilRow.getByText('Heredada del colegio · Deshabilitada').first()).toBeVisible();
+    await expect(page.getByText('Heredada del colegio · Deshabilitada').first()).toBeVisible();
 
     // Sobrescribir capacidad en el aula a Habilitada
     await classSelect.selectOption('enabled');
     await expect(classSelect).toHaveValue('enabled');
-    await expect(infantilRow.getByText('Configuración propia del aula · Habilitada')).toBeVisible();
+    await expect(page.getByText('Configuración propia del aula · Habilitada')).toBeVisible();
 
-    // Restablecer herencia
-    await infantilRow.getByRole('button', { name: 'Restablecer' }).first().click();
+    // Cerrar el modal y verificar el resumen compacto en la fila
+    await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(infantilRow.getByText('Comidas familias: Sí')).toBeVisible();
+    await expect(infantilRow.getByText('+2 heredadas')).toBeVisible();
+
+    // Reabrir el modal haciendo clic en el resumen de la fila y restablecer herencia
+    await infantilRow.getByRole('button', { name: /Comidas familias: Sí/ }).click();
+    await expect(page.getByRole('heading', { name: 'Capacidades · Infantil 3 años' })).toBeVisible();
+    await page.getByRole('button', { name: 'Restablecer' }).first().click();
     await expect(classSelect).toHaveValue('inherit');
-    await expect(infantilRow.getByText('Heredada del colegio · Deshabilitada').first()).toBeVisible();
+    await expect(page.getByText('Heredada del colegio · Deshabilitada').first()).toBeVisible();
+
+    await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(infantilRow.getByText('Hereda del colegio · 1/3 activas')).toBeVisible();
   });
 
   test('asigna y revoca supervisores en el colegio', async ({ page }) => {
