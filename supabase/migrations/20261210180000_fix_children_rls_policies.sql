@@ -110,9 +110,17 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.child_allergens TO authenti
 DROP POLICY IF EXISTS "Enable delete for authenticated users only" ON public.child_allergens;
 DROP POLICY IF EXISTS "Enable insert for authenticated users only" ON public.child_allergens;
 DROP POLICY IF EXISTS "Enable update for authenticated users only" ON public.child_allergens;
+DROP POLICY IF EXISTS child_allergens_admin_insert ON public.child_allergens;
+DROP POLICY IF EXISTS child_allergens_admin_update ON public.child_allergens;
+DROP POLICY IF EXISTS child_allergens_admin_delete ON public.child_allergens;
 DROP POLICY IF EXISTS child_allergens_insert ON public.child_allergens;
 DROP POLICY IF EXISTS child_allergens_update ON public.child_allergens;
 DROP POLICY IF EXISTS child_allergens_delete ON public.child_allergens;
+DROP POLICY IF EXISTS child_allergens_admin_supervisor_select ON public.child_allergens;
+
+CREATE POLICY child_allergens_admin_supervisor_select ON public.child_allergens
+  FOR SELECT TO authenticated
+  USING (private.current_user_can_manage_child(child_id));
 
 CREATE POLICY child_allergens_insert ON public.child_allergens
   FOR INSERT TO authenticated
