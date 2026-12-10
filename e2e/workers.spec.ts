@@ -7,7 +7,7 @@ test.describe('Trabajadores (Monitores)', () => {
     await expect(page.getByRole('heading', { name: 'Trabajadores' })).toBeVisible();
   });
 
-  test('muestra los monitores existentes y valida creación con PIN corto o duplicado', async ({ page }) => {
+  test('muestra los monitores existentes y valida creación con PIN de 6 dígitos', async ({ page }) => {
     await expect(page.getByText('Ana García')).toBeVisible();
     await expect(page.getByText('Luis Pérez')).toBeVisible();
 
@@ -17,17 +17,12 @@ test.describe('Trabajadores (Monitores)', () => {
     // Validación de PIN demasiado corto
     await page.getByLabel('Nombre').fill('Marta');
     await page.getByLabel('Apellidos').fill('Sánchez');
-    await page.getByLabel('Código de Acceso (PIN)').fill('12');
-    await page.getByRole('button', { name: 'Crear monitor' }).click();
-    await expect(page.getByText('El código debe tener entre 3 y 4 dígitos numéricos.')).toBeVisible();
-
-    // Validación de PIN duplicado en la escuela (1234 pertenece a Ana García)
     await page.getByLabel('Código de Acceso (PIN)').fill('1234');
     await page.getByRole('button', { name: 'Crear monitor' }).click();
-    await expect(page.getByText('Ese código ya está en uso en esta escuela.')).toBeVisible();
+    await expect(page.getByText('El PIN debe tener exactamente 6 dígitos numéricos.')).toBeVisible();
 
-    // Creación válida
-    await page.getByLabel('Código de Acceso (PIN)').fill('5678');
+    // Creación válida con PIN de 6 dígitos
+    await page.getByLabel('Código de Acceso (PIN)').fill('567890');
     await page.getByRole('button', { name: 'Crear monitor' }).click();
 
     await expect(page.getByRole('heading', { name: 'Añadir nuevo monitor' })).toHaveCount(0);

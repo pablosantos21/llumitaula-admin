@@ -793,18 +793,15 @@ export async function installSupabaseMock(
 
       if (fnName === 'create_monitor') {
         const schoolId = String(body.p_school_id ?? '');
-        const code = Number(body.p_code);
+        const pin = String(body.p_pin ?? '');
         const firstName = String(body.p_first_name ?? '').trim();
         const lastName = String(body.p_last_name ?? '').trim();
 
-        const duplicate = state.monitors.some(
-          (m) => m.school_id === schoolId && m.code === code,
-        );
-        if (duplicate) {
+        if (!/^\d{6}$/.test(pin)) {
           await jsonResponse(
             route,
-            { code: '23505', message: 'duplicate key value violates unique constraint' },
-            409,
+            { code: '22023', message: 'El PIN del monitor debe tener exactamente 6 dígitos numéricos' },
+            400,
           );
           return;
         }
@@ -815,7 +812,7 @@ export async function installSupabaseMock(
           id: monitorId,
           first_name: firstName,
           last_name: lastName,
-          code,
+          code: null,
           school_id: schoolId,
           created_at: new Date().toISOString(),
         });
@@ -823,7 +820,7 @@ export async function installSupabaseMock(
           ok: true,
           monitor_id: monitorId,
           user_id: userId,
-          email: `monitor.${code}@llumitaula.local`,
+          email: `${firstName.toLowerCase()}.${lastName.toLowerCase()}@llumitaula.local`,
         });
         return;
       }
