@@ -11,7 +11,9 @@ import { Input } from '../../../components/ui/input'
 import { Label } from '../../../components/ui/label'
 import { Badge } from '../../../components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../components/ui/card'
-import { Edit2, Loader2, Plus, Power } from 'lucide-react'
+import { Edit2, Loader2, Plus, Power, SlidersHorizontal } from 'lucide-react'
+import { cn } from '../../../lib/utils'
+import { ClassCapabilitiesModal } from './components/ClassCapabilitiesModal'
 import {
     CAPABILITY_OPTIONS,
     CapabilityService,
@@ -48,6 +50,7 @@ export default function ClassesPage() {
     const [classToEdit, setClassToEdit] = useState<Class | null>(null)
     const [editClassName, setEditClassName] = useState('')
     const [classToToggle, setClassToToggle] = useState<Class | null>(null)
+    const [capabilitiesClassId, setCapabilitiesClassId] = useState<string | null>(null)
 
     useEffect(() => {
         let isCurrent = true
@@ -224,6 +227,13 @@ export default function ClassesPage() {
         setMutationError(null)
     }
 
+    const openClassCapabilities = (classItem: Class) => {
+        setCapabilitiesClassId(classItem.id)
+        setMutationError(null)
+    }
+
+    const classForCapabilities = classes.find(item => item.id === capabilitiesClassId) ?? null
+
     const columns = [
         {
             header: 'Aula',
@@ -238,75 +248,84 @@ export default function ClassesPage() {
             )
         },
         {
-            header: 'Capacidades del aula',
-            className: 'min-w-[360px]',
-            accessor: (classItem: Class) => (
-                <div className="space-y-3">
-                    {CAPABILITY_OPTIONS.map(option => {
-                        const setting = getCapabilitySetting(classItem.id, option.key)
-                        if (!setting) return null
+            header: 'Capacidades',
+            accessor: (classItem: Class) => {
+                const items = CAPABILITY_OPTIONS.flatMap(option => {
+                    const setting = getCapabilitySetting(classItem.id, option.key)
+                    return setting ? [{ option, setting }] : []
+                })
 
-                        const isInherited = setting.override_value === null
-                        const selectedValue = isInherited
-                            ? 'inherit'
-                            : setting.override_value
-                                ? 'enabled'
-                                : 'disabled'
+                if (items.length === 0) {
+                    return <span className="text-xs text-gray-400">Sin configurar</span>
+                }
 
-                        return (
-                            <div key={option.key} className="rounded-md border border-gray-100 bg-gray-50 p-3">
-                                <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-                                    <div>
-                                        <p className="font-medium text-gray-800">{option.label}</p>
-                                        <p className="text-xs text-gray-500">
-                                            {isInherited ? 'Heredada del colegio' : 'Configuración propia del aula'}
-                                            {' · '}
-                                            {setting.enabled ? 'Habilitada' : 'Deshabilitada'}
-                                        </p>
-                                    </div>
-                                    <div className="mt-2 flex items-center gap-2 sm:mt-0">
-                                        <select
-                                            aria-label={`${option.label} en ${classItem.name}`}
-                                            className="h-8 rounded-md border border-gray-300 bg-white px-2 text-xs text-gray-700"
-                                            value={selectedValue}
-                                            disabled={mutation !== null}
-                                            onChange={event => {
-                                                if (event.target.value === 'inherit') {
-                                                    resetClassCapability(classItem.id, option.key)
-                                                } else {
-                                                    setClassCapability(classItem.id, option.key, event.target.value === 'enabled')
-                                                }
-                                            }}
-                                        >
-                                            <option value="inherit">Heredar colegio</option>
-                                            <option value="enabled">Habilitada</option>
-                                            <option value="disabled">Deshabilitada</option>
-                                        </select>
-                                        {!isInherited && (
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                className="h-8 px-2 text-xs"
-                                                onClick={() => resetClassCapability(classItem.id, option.key)}
-                                                disabled={mutation !== null}
-                                            >
-                                                Restablecer
-                                            </Button>
+                const overrides = items.filter(({ setting }) => setting.override_value !== null)
+                const enabledCount = items.filter(({ setting }) => setting.enabled).length
+                const inheritedCount = items.length - overrides.length
+
+                return (
+                    <button
+                        type="button"
+                        onClick={() => openClassCapabilities(classItem)}
+                        disabled={mutation !== null}
+                        title={`Configurar capacidades de ${classItem.name}`}
+                        className="text-left disabled:opacity-50"
+                    >
+                        {overrides.length === 0 ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 transition-colors hover:border-primary-300 hover:bg-primary-50 hover:text-primary-800">
+                                <SlidersHorizontal className="h-3 w-3 text-gray-400" aria-hidden="true" />
+                                Hereda del colegio · {enabledCount}/{items.length} activas
+                            </span>
+                        ) : (
+                            <span className="group inline-flex flex-wrap items-center gap-1.5">
+                                {overrides.map(({ option, setting }) => (
+                                    <span
+                                        key={option.key}
+                                        title={`${option.label}: Configuración propia del aula · ${setting.enabled ? 'Habilitada' : 'Deshabilitada'}`}
+                                        className={cn(
+                                            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-opacity group-hover:opacity-85',
+                                            setting.enabled
+                                                ? 'border-primary-200 bg-primary-50 text-primary-800'
+                                                : 'border-amber-200 bg-amber-50 text-amber-800',
                                         )}
-                                    </div>
-                                </div>
-                            </div>
-                        )
-                    })}
-                </div>
-            )
+                                    >
+                                        <span
+                                            className={cn(
+                                                'h-1.5 w-1.5 rounded-full',
+                                                setting.enabled ? 'bg-primary-600' : 'bg-amber-500',
+                                            )}
+                                            aria-hidden="true"
+                                        />
+                                        {option.shortLabel}: {setting.enabled ? 'Sí' : 'No'}
+                                    </span>
+                                ))}
+                                {inheritedCount > 0 && (
+                                    <span className="text-xs text-gray-500 group-hover:text-primary-700">
+                                        +{inheritedCount} {inheritedCount === 1 ? 'heredada' : 'heredadas'}
+                                    </span>
+                                )}
+                            </span>
+                        )}
+                    </button>
+                )
+            }
         },
         ...(canManageClasses ? [{
             header: 'Acciones',
             className: 'text-right',
             accessor: (classItem: Class) => (
                 <div className="flex justify-end gap-2">
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-gray-500 hover:text-primary-600"
+                        title="Configurar capacidades"
+                        aria-label={`Configurar capacidades de ${classItem.name}`}
+                        onClick={() => openClassCapabilities(classItem)}
+                        disabled={mutation !== null}
+                    >
+                        <SlidersHorizontal className="h-4 w-4" />
+                    </Button>
                     <Button
                         variant="ghost"
                         size="icon"
@@ -412,45 +431,55 @@ export default function ClassesPage() {
             )}
 
             <Card>
-                <CardHeader>
+                <CardHeader className="pb-3">
                     <CardTitle className="text-lg">Capacidades del colegio</CardTitle>
                     <CardDescription>
                         Estos valores se aplican a las aulas que heredan la configuración. Cada capacidad se guarda por separado.
                     </CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-3">
+                <CardContent className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     {CAPABILITY_OPTIONS.map(option => {
                         const setting = getCapabilitySetting(null, option.key)
                         if (!setting) return null
 
                         return (
-                            <div key={option.key} className="flex flex-col gap-3 rounded-md border border-gray-100 p-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div
+                                key={option.key}
+                                className="flex flex-col justify-between gap-2.5 rounded-md border border-gray-100 bg-gray-50/50 p-3"
+                            >
                                 <div>
-                                    <p className="font-medium text-gray-900">{option.label}</p>
-                                    <p className="text-sm text-gray-500">{option.description}</p>
-                                    <p className="mt-1 text-xs text-gray-400">
-                                        {setting.source === 'default' ? 'Valor predeterminado' : 'Configuración del colegio'}
-                                    </p>
+                                    <p className="text-sm font-medium leading-snug text-gray-900">{option.label}</p>
+                                    <p className="mt-1 text-xs leading-relaxed text-gray-500">{option.description}</p>
                                 </div>
-                                <label className="inline-flex shrink-0 items-center gap-3 font-medium text-gray-700">
-                                    <input
-                                        type="checkbox"
-                                        className="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-                                        checked={setting.enabled}
-                                        aria-label={option.label}
-                                        disabled={mutation !== null}
-                                        onChange={event => {
-                                            if (schoolId) {
-                                                void saveCapabilityChange(() => CapabilityService.setSchoolCapability(
-                                                    schoolId,
-                                                    option.key,
-                                                    event.target.checked,
-                                                ))
-                                            }
-                                        }}
-                                    />
-                                    {setting.enabled ? 'Habilitada' : 'Deshabilitada'}
-                                </label>
+                                <div className="flex items-center justify-between gap-2 border-t border-gray-100 pt-2">
+                                    <span className="text-[11px] text-gray-400">
+                                        {setting.source === 'default' ? 'Predeterminado' : 'Config. del colegio'}
+                                    </span>
+                                    <label
+                                        className={cn(
+                                            'inline-flex shrink-0 cursor-pointer items-center gap-2 text-xs font-medium',
+                                            setting.enabled ? 'text-primary-700' : 'text-gray-500',
+                                        )}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            className="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                                            checked={setting.enabled}
+                                            aria-label={option.label}
+                                            disabled={mutation !== null}
+                                            onChange={event => {
+                                                if (schoolId) {
+                                                    void saveCapabilityChange(() => CapabilityService.setSchoolCapability(
+                                                        schoolId,
+                                                        option.key,
+                                                        event.target.checked,
+                                                    ))
+                                                }
+                                            }}
+                                        />
+                                        {setting.enabled ? 'Habilitada' : 'Deshabilitada'}
+                                    </label>
+                                </div>
                             </div>
                         )
                     })}
@@ -573,6 +602,16 @@ export default function ClassesPage() {
                     </div>
                 </div>
             </Modal>
+
+            <ClassCapabilitiesModal
+                classItem={classForCapabilities}
+                capabilitySettings={capabilitySettings}
+                isSaving={isCapabilityMutation}
+                mutationError={mutationError}
+                onClose={() => !isCapabilityMutation && setCapabilitiesClassId(null)}
+                onSetCapability={setClassCapability}
+                onResetCapability={resetClassCapability}
+            />
         </div>
     )
 }

@@ -4,16 +4,19 @@ export const CAPABILITY_OPTIONS = [
     {
         key: 'family_meal_records',
         label: 'Registros de comidas para familias',
+        shortLabel: 'Comidas familias',
         description: 'Permite a las familias consultar los registros de comidas de sus hijos.',
     },
     {
         key: 'monitor_internal_notifications',
         label: 'Publicación de notificaciones internas',
+        shortLabel: 'Notif. internas',
         description: 'Permite a los monitores publicar nuevas notificaciones internas.',
     },
     {
         key: 'monitor_daily_summary',
         label: 'Resumen diario de monitores',
+        shortLabel: 'Resumen diario',
         description: 'Permite a los monitores consultar el resumen diario.',
     },
 ] as const

@@ -49,16 +49,16 @@ export const MonitorService = {
     },
 
     createMonitor: async (
-        monitor: Pick<Monitor, 'first_name' | 'last_name'> & { code: string },
+        monitor: Pick<Monitor, 'first_name' | 'last_name'> & { pin: string },
         schoolId: string
     ): Promise<CreateMonitorResult> => {
-        // The create_monitor RPC creates the auth user (email monitor.{code}@llumitaula.local
-        // with the code as password), the public.users row with role 'monitor',
-        // the monitors row and the link in monitors_schools.
+        // The create_monitor RPC creates the auth user with the hashed 6-digit PIN,
+        // the public.users row with role 'monitor', the monitors row and the link
+        // in monitors_schools.
         const { data, error } = await supabase.rpc('create_monitor', {
             p_first_name: monitor.first_name.trim(),
             p_last_name: monitor.last_name.trim(),
-            p_code: Number(monitor.code),
+            p_pin: monitor.pin.trim(),
             p_school_id: schoolId,
         });
 

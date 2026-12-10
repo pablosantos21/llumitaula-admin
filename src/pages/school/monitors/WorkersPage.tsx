@@ -9,7 +9,7 @@ import { Modal } from '../../../components/ui/modal';
 import { Input } from '../../../components/ui/input';
 import { Label } from '../../../components/ui/label';
 
-const CODE_PATTERN = /^\d{3,4}$/;
+const PIN_PATTERN = /^\d{6}$/;
 
 export default function WorkersPage() {
     const { schoolId } = useParams<{ schoolId: string }>();
@@ -58,8 +58,8 @@ export default function WorkersPage() {
         event.preventDefault();
         if (!schoolId || !newFirstName.trim() || !newLastName.trim() || !newCode.trim()) return;
 
-        if (!CODE_PATTERN.test(newCode.trim())) {
-            setFormError('El código debe tener entre 3 y 4 dígitos numéricos.');
+        if (!PIN_PATTERN.test(newCode.trim())) {
+            setFormError('El PIN debe tener exactamente 6 dígitos numéricos.');
             return;
         }
 
@@ -67,16 +67,21 @@ export default function WorkersPage() {
             setIsCreating(true);
             setFormError(null);
             await MonitorService.createMonitor(
-                { first_name: newFirstName, last_name: newLastName, code: newCode.trim() },
+                { first_name: newFirstName, last_name: newLastName, pin: newCode.trim() },
                 schoolId
             );
             closeCreate();
             await load();
         } catch (err) {
             console.error('Error creating monitor:', err);
-            setFormError((err as { code?: string }).code === '23505'
-                ? 'Ese código ya está en uso en esta escuela.'
-                : 'No se pudo crear el monitor. Inténtalo de nuevo.');
+            const pgErr = err as { code?: string; message?: string };
+            if (pgErr.code === '23505') {
+                setFormError('Ese código ya está en uso en esta escuela.');
+            } else if (pgErr.code === '22023' && pgErr.message) {
+                setFormError(pgErr.message);
+            } else {
+                setFormError('No se pudo crear el monitor. Inténtalo de nuevo.');
+            }
         } finally {
             setIsCreating(false);
         }
@@ -172,17 +177,17 @@ export default function WorkersPage() {
                             id="monitor-code"
                             value={newCode}
                             onChange={(e) => {
-                                setNewCode(e.target.value.replace(/\D/g, '').slice(0, 4));
+                                setNewCode(e.target.value.replace(/\D/g, '').slice(0, 6));
                                 setFormError(null);
                             }}
-                            placeholder="Ej. 1234"
+                            placeholder="Ej. 123456"
                             inputMode="numeric"
-                            maxLength={4}
+                            maxLength={6}
                             autoComplete="off"
                             required
                         />
                         <p className="text-xs text-gray-500">
-                            PIN de 3-4 dígitos. Será la contraseña que el monitor usará para entrar a su panel.
+                            PIN de 6 dígitos numéricos. Será la contraseña que el monitor usará para entrar a su panel.
                         </p>
                     </div>
                     {formError && (
